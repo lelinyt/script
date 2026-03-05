@@ -1,1 +1,137 @@
-[# script](https://www.roblox.com/share?code=_4wkzm04sfcpt5ipmjfy5dwr0vp0tpp36py8xrs53ls3z151qsq&type=ExperienceInvite)
+--[[ 
+Este script Lua é a versão FINAL e mais robusta projetada para ser executada por um EXECUTOR DE SCRIPTS (como Synapse X, Krnl, Fluxus, etc.) no Roblox.
+Ele realiza as seguintes ações:
+1. Agenda um "payload" (jumpscare e travamento fatal) para ser executado AUTOMATICAMENTE no servidor de destino após o teleporte.
+2. Teleporta o jogador para um servidor público específico usando um JobId e PlaceId.
+3. Ao chegar no servidor de destino, o payload agendado é injetado e executado, garantindo o pré-carregamento da imagem e do áudio,
+   exibindo o jumpscare em tela cheia, tocando um áudio em loop EXTREMAMENTE estourado (multiplicado) e, em seguida, travando o cliente de forma irrecuperável.
+
+ATENÇÃO: O uso de scripts que causam travamentos ou afetam negativamente a experiência de outros jogadores pode violar os Termos de Serviço do Roblox e resultar em banimento da conta.
+Use este script com responsabilidade e apenas para fins de teste ou em ambientes controlados onde você tem permissão.
+
+INSTRUÇÕES:
+Substitua os valores \'SEU_IMAGE_ID_AQUI\', \'SEU_AUDIO_ID_AQUI\', \'SEU_JOB_ID_AQUI\' e \'SEU_PLACE_ID_AQUI\' pelos IDs reais.
+Este script deve ser executado UMA VEZ no servidor de origem através do seu executor de scripts.
+]]
+
+local Players = game:GetService("Players")
+local TeleportService = game:GetService("TeleportService")
+local LocalPlayer = Players.LocalPlayer
+
+-- IDs a serem configurados
+local IMAGE_ID = "rbxassetid://116219679482062" -- Substitua pelo ID da sua imagem
+local AUDIO_ID = "rbxassetid://136496379743350" -- Substitua pelo ID do seu áudio
+local TARGET_JOB_ID = "cad6a9e6-f122-4e9c-b7ce-0a44ded8ee85" -- Substitua pelo JobId do servidor de destino
+local TARGET_PLACE_ID = 109983668079237 -- Substitua pelo PlaceId do jogo de destino (número inteiro)
+
+-- O payload que será executado no servidor de destino
+local payloadScript = [[
+    local Players = game:GetService("Players")
+    local LocalPlayer = Players.LocalPlayer
+    local RunService = game:GetService("RunService")
+    local ContentProvider = game:GetService("ContentProvider")
+
+    -- IDs do payload (devem ser os mesmos do script original)
+    local IMAGE_ID_PAYLOAD = "rbxassetid://116219679482062"
+    local AUDIO_ID_PAYLOAD = "rbxassetid://136496379743350"
+
+    -- Atraso de segurança para garantir que o ambiente esteja carregado
+    task.wait(5) -- Espera 5 segundos para o jogo carregar completamente
+
+    -- Espera pelo LocalPlayer e PlayerGui para garantir que estejam carregados
+    if not LocalPlayer then
+        LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
+    end
+
+    local PedroMS13 = LocalPlayer:WaitForChild("PedroMS13", 10) -- Espera até 10 segundos pelo PedroMS13
+    if not PedroMS13 then
+        warn("PedroMS13 não encontrado após teleporte. Jumpscare e travamento podem não ocorrer.")
+        return -- Sai da função se PedroMS13 não for encontrado
+    end
+
+    -- Pré-carrega a imagem e o áudio para garantir que estejam prontos
+    local assetsToPreload = {IMAGE_ID_PAYLOAD, AUDIO_ID_PAYLOAD}
+    local success, errorMessage = pcall(function()
+        ContentProvider:PreloadAsync(assetsToPreload)
+    end)
+    if not success then
+        warn("Falha ao pré-carregar ativos: " .. errorMessage)
+    end
+
+    -- Função para o jumpscare
+    local function doJumpscare()
+        local screenGui = Instance.new("ScreenGui")
+        screenGui.Name = "JumpscareGui"
+        screenGui.Parent = playerGui
+        screenGui.IgnoreGuiInset = true -- Garante que a GUI cubra a barra superior do Roblox
+
+        local imageLabel = Instance.new("ImageLabel")
+        imageLabel.Size = UDim2.new(1, 0, 1, 0)
+        imageLabel.Position = UDim2.new(0, 0, 0, 0)
+        imageLabel.Image = IMAGE_ID_PAYLOAD
+        imageLabel.BackgroundTransparency = 1
+        imageLabel.ZIndex = 10 -- Garante que a imagem fique na frente de tudo
+        imageLabel.Parent = screenGui
+
+        -- Cria múltiplas instâncias do som para amplificar o volume
+        local numberOfSounds = 30 -- Número de sons a serem tocados simultaneamente
+        for i = 1, numberOfSounds do
+            local sound = Instance.new("Sound")
+            sound.SoundId = AUDIO_ID_PAYLOAD
+            sound.Volume = 20 -- Volume máximo para cada instância
+            sound.Looped = true -- Áudio em loop
+            sound.Parent = imageLabel
+            sound:Play()
+        end
+
+        -- O jumpscare permanece na tela e o som continua tocando
+    end
+
+    -- Função para travar o cliente de forma fatal
+    local function crashClientFatal()
+        -- Este loop infinito e síncrono irá consumir 100% da CPU da thread principal do Roblox,
+        -- congelando o cliente completamente e impedindo qualquer interação ou fechamento normal.
+        while true do
+            local a = 1
+            for i = 1, 1000000 do
+                a = a * math.sin(i) / math.cos(i) + math.sqrt(i)
+            end
+        end
+    end
+
+    -- Executa o jumpscare e, em seguida, o travamento fatal no servidor de destino
+    doJumpscare()
+    -- Atraso estratégico para garantir que o áudio e a imagem sejam percebidos antes do crash
+    task.wait(0.1) -- Espera 1.5 segundos
+    crashClientFatal()
+]]
+
+-- Verifica se o executor suporta queue_on_teleport ou syn.queue_on_teleport
+if syn and syn.queue_on_teleport then
+    syn.queue_on_teleport(payloadScript)
+    print("Payload agendado com syn.queue_on_teleport.")
+elseif queue_on_teleport then
+    queue_on_teleport(payloadScript)
+    print("Payload agendado com queue_on_teleport.")
+else
+    warn("Nenhum método de queue_on_teleport encontrado. O script não funcionará como esperado após o teleporte.")
+    warn("Por favor, use um executor que suporte \'queue_on_teleport\' ou \'syn.queue_on_teleport\'.")
+    return -- Sai do script se não houver suporte, para evitar travamento indesejado no servidor de origem
+end
+
+-- Inicia o teleporte
+if LocalPlayer then
+    print("Tentando teleportar para PlaceId: " .. TARGET_PLACE_ID .. ", JobId: " .. TARGET_JOB_ID)
+    local success, errorMessage = pcall(function()
+        TeleportService:TeleportToPlaceInstance(TARGET_PLACE_ID, TARGET_JOB_ID, LocalPlayer)
+    end)
+
+    if not success then
+        warn("Falha ao iniciar o teleporte: " .. errorMessage)
+        print("O teleporte falhou. O payload agendado não será executado.")
+    else
+        print("Teleporte iniciado com sucesso. O payload será executado no servidor de destino.")
+    end
+else
+    warn("LocalPlayer não encontrado. Certifique-se de que o script está sendo executado no contexto correto.")
+end
